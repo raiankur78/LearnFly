@@ -1,0 +1,347 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidSkillLevel(level) {
+      return level in ['Beginner', 'Intermediate', 'Advanced'];
+    }
+
+    function isValidStringList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 200));
+    }
+
+    // Validation Blueprint: UserProfile
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'email',
+          'learningPreference',
+          'dailyGoalMinutes',
+          'streakDays',
+          'lastActiveDate',
+          'totalLearningMinutes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'email',
+          'photoURL',
+          'learningPreference',
+          'dailyGoalMinutes',
+          'streakDays',
+          'lastActiveDate',
+          'totalLearningMinutes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.learningPreference in ['visual', 'hands-on', 'reading', 'balanced']
+        && data.dailyGoalMinutes is int && data.dailyGoalMinutes >= 10 && data.dailyGoalMinutes <= 240
+        && data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 3650
+        && data.lastActiveDate is string && data.lastActiveDate.size() >= 8 && data.lastActiveDate.size() <= 20
+        && data.totalLearningMinutes is int && data.totalLearningMinutes >= 0 && data.totalLearningMinutes <= 1000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: TopicLearningPlan
+    function isValidTopicPlan(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'topicName',
+          'category',
+          'skillLevel',
+          'initialSkillLevel',
+          'latestScorePercent',
+          'assessmentSummary',
+          'recommendedStart',
+          'strongAreas',
+          'weakAreas',
+          'roadmapModules',
+          'recommendedResources',
+          'completedResourceIds',
+          'progressPercent',
+          'timeSpentMinutes',
+          'assessmentsCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'topicName',
+          'category',
+          'skillLevel',
+          'initialSkillLevel',
+          'latestScorePercent',
+          'assessmentSummary',
+          'recommendedStart',
+          'strongAreas',
+          'weakAreas',
+          'roadmapModules',
+          'recommendedResources',
+          'completedResourceIds',
+          'progressPercent',
+          'timeSpentMinutes',
+          'assessmentsCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.topicName is string && data.topicName.size() >= 1 && data.topicName.size() <= 120
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 80
+        && isValidSkillLevel(data.skillLevel)
+        && isValidSkillLevel(data.initialSkillLevel)
+        && (data.latestScorePercent is int || data.latestScorePercent is float)
+        && data.latestScorePercent >= 0 && data.latestScorePercent <= 100
+        && data.assessmentSummary is string && data.assessmentSummary.size() <= 1500
+        && data.recommendedStart is string && data.recommendedStart.size() <= 400
+        && isValidStringList(data.strongAreas, 10)
+        && isValidStringList(data.weakAreas, 10)
+        && data.roadmapModules is list && data.roadmapModules.size() <= 12 && (data.roadmapModules.size() == 0 || data.roadmapModules[0] is map)
+        && data.recommendedResources is list && data.recommendedResources.size() <= 15 && (data.recommendedResources.size() == 0 || data.recommendedResources[0] is map)
+        && isValidStringList(data.completedResourceIds, 50)
+        && (data.progressPercent is int || data.progressPercent is float)
+        && data.progressPercent >= 0 && data.progressPercent <= 100
+        && data.timeSpentMinutes is int && data.timeSpentMinutes >= 0 && data.timeSpentMinutes <= 100000
+        && data.assessmentsCount is int && data.assessmentsCount >= 1 && data.assessmentsCount <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: AssessmentAttempt
+    function isValidAssessmentAttempt(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'topicId',
+          'topicName',
+          'skillLevel',
+          'scorePercent',
+          'weightedScore',
+          'correctCount',
+          'totalQuestions',
+          'strongAreas',
+          'weakAreas',
+          'summary',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'topicId',
+          'topicName',
+          'skillLevel',
+          'scorePercent',
+          'weightedScore',
+          'correctCount',
+          'totalQuestions',
+          'strongAreas',
+          'weakAreas',
+          'summary',
+          'createdAt'
+        ])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.topicId)
+        && data.topicName is string && data.topicName.size() >= 1 && data.topicName.size() <= 120
+        && isValidSkillLevel(data.skillLevel)
+        && (data.scorePercent is int || data.scorePercent is float)
+        && data.scorePercent >= 0 && data.scorePercent <= 100
+        && (data.weightedScore is int || data.weightedScore is float)
+        && data.weightedScore >= 0 && data.weightedScore <= 100
+        && data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 30
+        && data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 30
+        && isValidStringList(data.strongAreas, 10)
+        && isValidStringList(data.weakAreas, 10)
+        && data.summary is string && data.summary.size() <= 1500
+        && data.createdAt is timestamp;
+    }
+
+    // Validation Blueprint: AssistantThread
+    function isValidAssistantThread(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'topicId',
+          'topicName',
+          'messages',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'topicId',
+          'topicName',
+          'messages',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.topicId)
+        && data.topicName is string && data.topicName.size() >= 1 && data.topicName.size() <= 120
+        && data.messages is list && data.messages.size() <= 40 && (data.messages.size() == 0 || data.messages[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Users Collection (PII isolated to owner)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'photoURL',
+          'learningPreference',
+          'dailyGoalMinutes',
+          'streakDays',
+          'lastActiveDate',
+          'totalLearningMinutes',
+          'updatedAt'
+        ]);
+      allow delete: if false;
+
+      // Topics Subcollection (Master Gate checks parent user profile exists)
+      match /topics/{topicId} {
+        allow get: if isValidId(userId) && isValidId(topicId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidId(topicId)
+          && isOwner(userId)
+          && isValidTopicPlan(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isVerified()
+          && isValidId(userId)
+          && isValidId(topicId)
+          && isOwner(userId)
+          && isValidTopicPlan(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().initialSkillLevel == existing().initialSkillLevel
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && (
+            // Action: Update learning progress (modules, resources, time spent)
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'roadmapModules',
+              'completedResourceIds',
+              'progressPercent',
+              'timeSpentMinutes',
+              'updatedAt'
+            ])
+            ||
+            // Action: Re-assessment update
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'skillLevel',
+              'latestScorePercent',
+              'assessmentSummary',
+              'recommendedStart',
+              'strongAreas',
+              'weakAreas',
+              'roadmapModules',
+              'recommendedResources',
+              'progressPercent',
+              'assessmentsCount',
+              'updatedAt'
+            ])
+          );
+        allow delete: if isVerified() && isValidId(userId) && isValidId(topicId) && isOwner(userId);
+      }
+
+      // Assessment Attempts Subcollection (Immutable history)
+      match /assessments/{assessmentId} {
+        allow get: if isValidId(userId) && isValidId(assessmentId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidId(assessmentId)
+          && isOwner(userId)
+          && isValidAssessmentAttempt(incoming(), userId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(userId) && isValidId(assessmentId) && isOwner(userId);
+      }
+
+      // AI Assistant Threads Subcollection
+      match /assistantThreads/{threadId} {
+        allow get: if isValidId(userId) && isValidId(threadId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidId(threadId)
+          && isOwner(userId)
+          && isValidAssistantThread(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isVerified()
+          && isValidId(userId)
+          && isValidId(threadId)
+          && isOwner(userId)
+          && isValidAssistantThread(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().topicId == existing().topicId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'messages',
+            'updatedAt'
+          ]);
+        allow delete: if isVerified() && isValidId(userId) && isValidId(threadId) && isOwner(userId);
+      }
+    }
+  }
+}

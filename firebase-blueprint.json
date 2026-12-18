@@ -1,0 +1,291 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated learner profile and global learning preferences.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "learningPreference": {
+          "type": "string",
+          "enum": ["visual", "hands-on", "reading", "balanced"]
+        },
+        "dailyGoalMinutes": {
+          "type": "integer"
+        },
+        "streakDays": {
+          "type": "integer"
+        },
+        "lastActiveDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "totalLearningMinutes": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "learningPreference",
+        "dailyGoalMinutes",
+        "streakDays",
+        "lastActiveDate",
+        "totalLearningMinutes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TopicLearningPlan": {
+      "title": "TopicLearningPlan",
+      "description": "Topic-specific skill assessment state, personalized roadmap, and resource progress.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "topicName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "skillLevel": {
+          "type": "string",
+          "enum": ["Beginner", "Intermediate", "Advanced"]
+        },
+        "initialSkillLevel": {
+          "type": "string",
+          "enum": ["Beginner", "Intermediate", "Advanced"]
+        },
+        "latestScorePercent": {
+          "type": "number"
+        },
+        "assessmentSummary": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "recommendedStart": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "strongAreas": {
+          "type": "array"
+        },
+        "weakAreas": {
+          "type": "array"
+        },
+        "roadmapModules": {
+          "type": "array"
+        },
+        "recommendedResources": {
+          "type": "array"
+        },
+        "completedResourceIds": {
+          "type": "array"
+        },
+        "progressPercent": {
+          "type": "number"
+        },
+        "timeSpentMinutes": {
+          "type": "integer"
+        },
+        "assessmentsCount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "topicName",
+        "category",
+        "skillLevel",
+        "initialSkillLevel",
+        "latestScorePercent",
+        "assessmentSummary",
+        "recommendedStart",
+        "strongAreas",
+        "weakAreas",
+        "roadmapModules",
+        "recommendedResources",
+        "completedResourceIds",
+        "progressPercent",
+        "timeSpentMinutes",
+        "assessmentsCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AssessmentAttempt": {
+      "title": "AssessmentAttempt",
+      "description": "Immutable historical record of a completed skill assessment.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "topicId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "topicName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "skillLevel": {
+          "type": "string",
+          "enum": ["Beginner", "Intermediate", "Advanced"]
+        },
+        "scorePercent": {
+          "type": "number"
+        },
+        "weightedScore": {
+          "type": "number"
+        },
+        "correctCount": {
+          "type": "integer"
+        },
+        "totalQuestions": {
+          "type": "integer"
+        },
+        "strongAreas": {
+          "type": "array"
+        },
+        "weakAreas": {
+          "type": "array"
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "topicId",
+        "topicName",
+        "skillLevel",
+        "scorePercent",
+        "weightedScore",
+        "correctCount",
+        "totalQuestions",
+        "strongAreas",
+        "weakAreas",
+        "summary",
+        "createdAt"
+      ]
+    },
+    "AssistantThread": {
+      "title": "AssistantThread",
+      "description": "Topic-scoped AI Learning Assistant conversation history.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "topicId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "topicName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "messages": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "topicId",
+        "topicName",
+        "messages",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private learner profile document keyed by Firebase Auth UID."
+    },
+    "/users/{userId}/topics/{topicId}": {
+      "schema": { "$ref": "#/entities/TopicLearningPlan" },
+      "description": "Personalized learning plans, skill assessments, and roadmaps owned by the user."
+    },
+    "/users/{userId}/assessments/{assessmentId}": {
+      "schema": { "$ref": "#/entities/AssessmentAttempt" },
+      "description": "Historical assessment attempts to track skill progression over time."
+    },
+    "/users/{userId}/assistantThreads/{threadId}": {
+      "schema": { "$ref": "#/entities/AssistantThread" },
+      "description": "AI Learning Assistant conversation threads scoped to a user and topic."
+    }
+  }
+}

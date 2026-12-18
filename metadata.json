@@ -1,0 +1,6 @@
+{
+  "name": "LearnFly",
+  "description": "AI-powered personalized learning platform that assesses your skill level, identifies knowledge gaps, and curates an adaptive roadmap and study resources.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
