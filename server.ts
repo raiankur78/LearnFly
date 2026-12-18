@@ -12,8 +12,13 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT || 3000);
 const GEMINI_MODEL = 'gemini-4-hydrogen';
 
+const AI_REQUEST_OPTIONS = {
+  timeout_ms: 25000,
+  retries: { strategy: 'none' as const },
+};
+
 function getGeminiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = process.env.GEMINI_API_KEY?.trim().replace(/^["']|["']$/g, '');
   if (!apiKey) {
     throw new Error('GEMINI_API_KEY is not configured on the server.');
   }
@@ -33,9 +38,14 @@ function handleGeminiError(err: unknown, res: express.Response) {
       error: 'Gemini API authentication failed. Please check your GEMINI_API_KEY in Settings > Secrets.',
     });
   }
-  if (message.includes('RESOURCE_EXHAUSTED') || message.includes('429')) {
+  if (message.includes('RESOURCE_EXHAUSTED') || message.includes('429') || message.includes('Rate limit')) {
     return res.status(429).json({
-      error: 'Gemini API rate limit or quota reached. Please retry shortly or check your API quota.',
+      error: 'Gemini API rate limit or daily Free Tier quota reached. Please wait briefly or check your billing quota in Google AI Studio.',
+    });
+  }
+  if (message.includes('TimeoutError') || message.includes('timed out')) {
+    return res.status(504).json({
+      error: 'The AI service took too long to respond. Please click Retry.',
     });
   }
   if (message.includes('not configured')) {
@@ -97,42 +107,46 @@ app.post('/api/ai/assessment', async (req, res) => {
       '- Include a 1-2 sentence explanation for the correct answer.',
     ].join('\n');
 
-    const interaction = await ai.interactions.create({
-      model: GEMINI_MODEL,
-      input: prompt,
-      system_instruction:
-        'You are an expert curriculum architect designing diagnostic skill assessments. Be accurate, clear, and strictly match the requested JSON schema.',
-      store: false,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: {
-          type: 'object',
-          properties: {
-            questions: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  id: { type: 'string' },
-                  difficulty: { type: 'string', enum: ['Beginner', 'Intermediate', 'Advanced'] },
-                  subtopic: { type: 'string' },
-                  question: { type: 'string' },
-                  options: {
-                    type: 'array',
-                    items: { type: 'string' },
+    const interaction = await ai.interactions.create(
+      {
+        model: GEMINI_MODEL,
+        input: prompt,
+        system_instruction:
+          'You are an expert curriculum architect designing diagnostic skill assessments. Be accurate, clear, and strictly match the requested JSON schema.',
+        generation_config: { thinking_level: 'low' },
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              questions: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    id: { type: 'string' },
+                    difficulty: { type: 'string', enum: ['Beginner', 'Intermediate', 'Advanced'] },
+                    subtopic: { type: 'string' },
+                    question: { type: 'string' },
+                    options: {
+                      type: 'array',
+                      items: { type: 'string' },
+                    },
+                    correctIndex: { type: 'integer' },
+                    explanation: { type: 'string' },
                   },
-                  correctIndex: { type: 'integer' },
-                  explanation: { type: 'string' },
+                  required: ['id', 'difficulty', 'subtopic', 'question', 'options', 'correctIndex', 'explanation'],
                 },
-                required: ['id', 'difficulty', 'subtopic', 'question', 'options', 'correctIndex', 'explanation'],
               },
             },
+            required: ['questions'],
           },
-          required: ['questions'],
         },
       },
-    });
+      AI_REQUEST_OPTIONS
+    );
 
     const parsed = safeJsonParse<{ questions: Array<Record<string, unknown>> }>(
       interaction.output_text,
@@ -272,93 +286,97 @@ app.post('/api/ai/evaluate', async (req, res) => {
       '6. Design 3 interactive aiTailoredResources (in-app Practice Exercises and Mini Projects) specifically targeting their weakAreas and matching their skillLevel.',
     ].join('\n');
 
-    const interaction = await ai.interactions.create({
-      model: GEMINI_MODEL,
-      input: prompt,
-      system_instruction:
-        'You are a senior personalized learning architect. Never overwhelm Beginners with Advanced material, and never bore Advanced learners with Beginner basics. Return valid JSON matching the schema.',
-      store: false,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: {
-          type: 'object',
-          properties: {
-            skillLevel: { type: 'string', enum: ['Beginner', 'Intermediate', 'Advanced'] },
-            summary: { type: 'string' },
-            recommendedStart: { type: 'string' },
-            strongAreas: { type: 'array', items: { type: 'string' } },
-            weakAreas: { type: 'array', items: { type: 'string' } },
-            roadmapModules: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  id: { type: 'string' },
-                  stepNumber: { type: 'integer' },
-                  title: { type: 'string' },
-                  description: { type: 'string' },
-                  level: { type: 'string', enum: ['Beginner', 'Intermediate', 'Advanced'] },
-                  estimatedMinutes: { type: 'integer' },
-                  objectives: { type: 'array', items: { type: 'string' } },
-                  keyConcepts: { type: 'array', items: { type: 'string' } },
-                  practiceTask: { type: 'string' },
-                },
-                required: [
-                  'id',
-                  'stepNumber',
-                  'title',
-                  'description',
-                  'level',
-                  'estimatedMinutes',
-                  'objectives',
-                  'keyConcepts',
-                  'practiceTask',
-                ],
-              },
-            },
-            aiTailoredResources: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  id: { type: 'string' },
-                  title: { type: 'string' },
-                  description: { type: 'string' },
-                  skillLevel: { type: 'string', enum: ['Beginner', 'Intermediate', 'Advanced'] },
-                  estimatedMinutes: { type: 'integer' },
-                  contentType: {
-                    type: 'string',
-                    enum: ['Practice Exercise', 'Mini Project'],
+    const interaction = await ai.interactions.create(
+      {
+        model: GEMINI_MODEL,
+        input: prompt,
+        system_instruction:
+          'You are a senior personalized learning architect. Never overwhelm Beginners with Advanced material, and never bore Advanced learners with Beginner basics. Return valid JSON matching the schema.',
+        generation_config: { thinking_level: 'low' },
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              skillLevel: { type: 'string', enum: ['Beginner', 'Intermediate', 'Advanced'] },
+              summary: { type: 'string' },
+              recommendedStart: { type: 'string' },
+              strongAreas: { type: 'array', items: { type: 'string' } },
+              weakAreas: { type: 'array', items: { type: 'string' } },
+              roadmapModules: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    id: { type: 'string' },
+                    stepNumber: { type: 'integer' },
+                    title: { type: 'string' },
+                    description: { type: 'string' },
+                    level: { type: 'string', enum: ['Beginner', 'Intermediate', 'Advanced'] },
+                    estimatedMinutes: { type: 'integer' },
+                    objectives: { type: 'array', items: { type: 'string' } },
+                    keyConcepts: { type: 'array', items: { type: 'string' } },
+                    practiceTask: { type: 'string' },
                   },
-                  objectives: { type: 'array', items: { type: 'string' } },
-                  interactivePrompt: { type: 'string' },
+                  required: [
+                    'id',
+                    'stepNumber',
+                    'title',
+                    'description',
+                    'level',
+                    'estimatedMinutes',
+                    'objectives',
+                    'keyConcepts',
+                    'practiceTask',
+                  ],
                 },
-                required: [
-                  'id',
-                  'title',
-                  'description',
-                  'skillLevel',
-                  'estimatedMinutes',
-                  'contentType',
-                  'objectives',
-                  'interactivePrompt',
-                ],
+              },
+              aiTailoredResources: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    id: { type: 'string' },
+                    title: { type: 'string' },
+                    description: { type: 'string' },
+                    skillLevel: { type: 'string', enum: ['Beginner', 'Intermediate', 'Advanced'] },
+                    estimatedMinutes: { type: 'integer' },
+                    contentType: {
+                      type: 'string',
+                      enum: ['Practice Exercise', 'Mini Project'],
+                    },
+                    objectives: { type: 'array', items: { type: 'string' } },
+                    interactivePrompt: { type: 'string' },
+                  },
+                  required: [
+                    'id',
+                    'title',
+                    'description',
+                    'skillLevel',
+                    'estimatedMinutes',
+                    'contentType',
+                    'objectives',
+                    'interactivePrompt',
+                  ],
+                },
               },
             },
+            required: [
+              'skillLevel',
+              'summary',
+              'recommendedStart',
+              'strongAreas',
+              'weakAreas',
+              'roadmapModules',
+              'aiTailoredResources',
+            ],
           },
-          required: [
-            'skillLevel',
-            'summary',
-            'recommendedStart',
-            'strongAreas',
-            'weakAreas',
-            'roadmapModules',
-            'aiTailoredResources',
-          ],
         },
       },
-    });
+      AI_REQUEST_OPTIONS
+    );
 
     const parsed = safeJsonParse<{
       skillLevel: 'Beginner' | 'Intermediate' | 'Advanced';
@@ -471,12 +489,16 @@ app.post('/api/ai/assistant', async (req, res) => {
       : message;
 
     const ai = getGeminiClient();
-    const interaction = await ai.interactions.create({
-      model: GEMINI_MODEL,
-      input: fullPrompt,
-      system_instruction: systemInstruction,
-      store: false,
-    });
+    const interaction = await ai.interactions.create(
+      {
+        model: GEMINI_MODEL,
+        input: fullPrompt,
+        system_instruction: systemInstruction,
+        generation_config: { thinking_level: 'low' },
+        store: false,
+      },
+      AI_REQUEST_OPTIONS
+    );
 
     res.json({
       reply: interaction.output_text || 'I could not generate a response. Please try phrasing your question again.',
@@ -498,38 +520,42 @@ app.post('/api/ai/practice', async (req, res) => {
     }
 
     const ai = getGeminiClient();
-    const interaction = await ai.interactions.create({
-      model: GEMINI_MODEL,
-      input: `Create 3 targeted practice drill questions for the "${topic}" module "${moduleTitle}" calibrated strictly for a ${skillLevel} learner. Each question must include 4 options, correctIndex (0-3), a Socratic hint (without giving away the answer), and a short explanation.`,
-      system_instruction:
-        'You are a precision tutor creating short active-recall practice drills. Keep questions practical and matched to the specified skill level.',
-      store: false,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: {
-          type: 'object',
-          properties: {
-            questions: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  id: { type: 'string' },
-                  question: { type: 'string' },
-                  options: { type: 'array', items: { type: 'string' } },
-                  correctIndex: { type: 'integer' },
-                  hint: { type: 'string' },
-                  explanation: { type: 'string' },
+    const interaction = await ai.interactions.create(
+      {
+        model: GEMINI_MODEL,
+        input: `Create 3 targeted practice drill questions for the "${topic}" module "${moduleTitle}" calibrated strictly for a ${skillLevel} learner. Each question must include 4 options, correctIndex (0-3), a Socratic hint (without giving away the answer), and a short explanation.`,
+        system_instruction:
+          'You are a precision tutor creating short active-recall practice drills. Keep questions practical and matched to the specified skill level.',
+        generation_config: { thinking_level: 'low' },
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              questions: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    id: { type: 'string' },
+                    question: { type: 'string' },
+                    options: { type: 'array', items: { type: 'string' } },
+                    correctIndex: { type: 'integer' },
+                    hint: { type: 'string' },
+                    explanation: { type: 'string' },
+                  },
+                  required: ['id', 'question', 'options', 'correctIndex', 'hint', 'explanation'],
                 },
-                required: ['id', 'question', 'options', 'correctIndex', 'hint', 'explanation'],
               },
             },
+            required: ['questions'],
           },
-          required: ['questions'],
         },
       },
-    });
+      AI_REQUEST_OPTIONS
+    );
 
     const parsed = safeJsonParse<{ questions: Array<Record<string, unknown>> }>(
       interaction.output_text,

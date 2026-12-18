@@ -53,39 +53,67 @@ export function SkillAssessment({
   const [mergedResources, setMergedResources] = useState<LearningResource[]>([]);
   const [saving, setSaving] = useState(false);
 
-  const loadQuestions = async () => {
+  const loadQuestions = async (externalSignal?: AbortSignal) => {
     setStage('loading-quiz');
     setErrorMsg(null);
     setCurrentIndex(0);
     setSelections({});
 
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 35000);
+    const onExternalAbort = () => controller.abort();
+    externalSignal?.addEventListener('abort', onExternalAbort);
+
     try {
       const res = await fetch('/api/ai/assessment', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           topic: topicName,
           category,
           previousLevel,
         }),
       });
-      const data = await res.json();
+
+      const raw = await res.text();
+      let data: { questions?: AssessmentQuestion[]; error?: string } = {};
+      try {
+        data = raw ? JSON.parse(raw) : {};
+      } catch {
+        throw new Error(`Server returned an invalid response (${res.status}).`);
+      }
+
       if (!res.ok) {
         throw new Error(data.error || 'Failed to generate assessment questions.');
       }
       if (!Array.isArray(data.questions) || data.questions.length === 0) {
         throw new Error('No assessment questions were returned.');
       }
+      if (externalSignal?.aborted) return;
+
       setQuestions(data.questions);
       setStage('quiz');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to start assessment.');
+      if (externalSignal?.aborted) return;
+      const msg =
+        err instanceof Error && err.name === 'AbortError'
+          ? 'The assessment request timed out. Please try again.'
+          : err instanceof Error
+          ? err.message
+          : 'Unable to start assessment.';
+      setErrorMsg(msg);
       setStage('error');
+    } finally {
+      window.clearTimeout(timer);
+      externalSignal?.removeEventListener('abort', onExternalAbort);
     }
   };
 
   useEffect(() => {
-    void loadQuestions();
+    const controller = new AbortController();
+    void loadQuestions(controller.signal);
+    return () => controller.abort();
   }, [topicName, category, previousLevel]);
 
   const currentQuestion = questions[currentIndex];
@@ -111,10 +139,14 @@ export function SkillAssessment({
       };
     });
 
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 35000);
+
     try {
       const res = await fetch('/api/ai/evaluate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           topic: topicName,
           category,
@@ -123,9 +155,16 @@ export function SkillAssessment({
           answers,
         }),
       });
-      const data = (await res.json()) as AssessmentEvaluationResult & { error?: string };
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to evaluate assessment.');
+      const raw = await res.text();
+      let data: (AssessmentEvaluationResult & { error?: string }) | null = null;
+      try {
+        data = raw ? JSON.parse(raw) : null;
+      } catch {
+        throw new Error(`Server returned an invalid response (${res.status}).`);
+      }
+
+      if (!res.ok || !data) {
+        throw new Error(data?.error || 'Failed to evaluate assessment.');
       }
 
       const curated = selectCuratedResources(
@@ -141,8 +180,16 @@ export function SkillAssessment({
       setMergedResources(combined);
       setStage('results');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to evaluate assessment.');
+      const msg =
+        err instanceof Error && err.name === 'AbortError'
+          ? 'Evaluating your assessment timed out. Please retry.'
+          : err instanceof Error
+          ? err.message
+          : 'Unable to evaluate assessment.';
+      setErrorMsg(msg);
       setStage('error');
+    } finally {
+      window.clearTimeout(timer);
     }
   };
 
